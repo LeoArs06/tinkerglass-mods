@@ -5,36 +5,12 @@ projects: ["tinkerglass-org/2"]
 body:
   - type: markdown
     attributes:
-      value: Mods run on the goggles and the goggles have no recovery mode. Maintainers review a mod's source before it is listed. Owner, repo and version are copied into the issue fields automatically.
-  - type: input
-    id: owner
-    attributes:
-      label: Mod Owner
-      description: The GitHub owner of the mod repository.
-      placeholder: your-username
-    validations:
-      required: true
-  - type: input
-    id: repo
-    attributes:
-      label: Mod Repo
-      description: The repository name of the mod.
-      placeholder: tinkerglass-mod-example
-    validations:
-      required: true
-  - type: input
-    id: version
-    attributes:
-      label: Mod Version
-      description: The version to review, as tagged in the release.
-      placeholder: "1.0.0"
-    validations:
-      required: true
+      value: Mods run on the goggles and the goggles have no recovery mode. Maintainers review a mod's source before it is listed. Owner, repository and tag are taken from the release link.
   - type: input
     id: release
     attributes:
       label: Release
-      description: Full link to the GitHub release to review. Changed code needs a new review.
+      description: Full link to the GitHub release to review, `https://github.com/<owner>/<repo>/releases/tag/<tag>`. Changed code needs a new release and a new review.
       placeholder: https://github.com/your-username/tinkerglass-mod-example/releases/tag/v1.0.0
     validations:
       required: true

@@ -1,5 +1,5 @@
-# Issue forms cannot set issue fields, so copy Mod Owner, Mod Repo and Mod Version from
-# the "Mod review" form (tinkerglass-org/.github) into the org's issue fields of the same name.
+# Issue forms cannot set issue fields, so derive Mod Owner, Mod Repo and Mod Version from
+# the release link of the "Mod review" form and set the org's issue fields of the same name.
 name: Mod review fields
 run-name: Mod review fields · #${{ github.event.issue.number }}
 on:
@@ -18,19 +18,20 @@ jobs:
     steps:
       - name: Set fields
         run: |
-          section() {
-            printf '%s\n' "$BODY" | tr -d '\r' | awk -v h="### $1" '
-              $0 == h { on = 1; next }
-              /^### / { on = 0 }
-              on && NF { print; exit }'
-          }
-          payload='{"issue_field_values":[]}'
+          url=$(printf '%s\n' "$BODY" | tr -d '\r' | awk '
+            $0 == "### Release" { on = 1; next }
+            /^### / { on = 0 }
+            on && NF { print; exit }')
+          url=${url%/}
+          re='^https://github\.com/([A-Za-z0-9._-]+)/([A-Za-z0-9._-]+)/releases/tag/([^?#]+)$'
+          if [[ ! $url =~ $re ]]; then
+            echo "::error::Release must look like https://github.com/<owner>/<repo>/releases/tag/<tag>"
+            exit 1
+          fi
           # field IDs from `gh api orgs/tinkerglass-org/issue-fields`
-          for pair in "Mod Owner=51538223" "Mod Repo=51538252" "Mod Version=51538294"; do
-            value=$(section "${pair%=*}")
-            [ -n "$value" ] && [ "$value" != "_No response_" ] || continue
-            payload=$(jq -c --argjson id "${pair#*=}" --arg v "$value" \
-              '.issue_field_values += [{field_id: $id, value: $v}]' <<<"$payload")
-          done
-          [ "$payload" != '{"issue_field_values":[]}' ] || exit 0
-          gh api -X POST "repos/$GITHUB_REPOSITORY/issues/$NUMBER/issue-field-values" --input - <<<"$payload"
+          jq -nc --arg o "${BASH_REMATCH[1]}" --arg r "${BASH_REMATCH[2]}" --arg t "${BASH_REMATCH[3]}" '
+            {issue_field_values: [
+              {field_id: 51538223, value: $o},
+              {field_id: 51538252, value: $r},
+              {field_id: 51538294, value: $t}]}' |
+            gh api -X POST "repos/$GITHUB_REPOSITORY/issues/$NUMBER/issue-field-values" --input -
