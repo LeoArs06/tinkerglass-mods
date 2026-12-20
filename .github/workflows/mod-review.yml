@@ -1,6 +1,7 @@
 # Review of a mod release for a "Mod review" issue.
 #
-# Always (issue opened or edited): `tg mod review` checks the release against the marketplace's rules:
+# Always (issue opened or edited, or `/recheck` from the issue's author or a maintainer, for a release that
+# changed): `tg mod review` checks the release against the marketplace's rules:
 # topic, release, archives, size, contents, build provenance. Nothing from the mod is executed.
 # Only when a maintainer comments `/ai-review` on the issue (or starts this workflow by hand with
 # ai=true) and the checks pass: an AI-assisted review with the `mod-review` skill. "Maintainer" means
@@ -43,7 +44,8 @@ jobs:
     if: >-
       github.event_name == 'workflow_dispatch' ||
       (github.event.issue.type.name == 'Mod Review' && github.event.issue.pull_request == null &&
-       (github.event_name == 'issues' || startsWith(github.event.comment.body, '/ai-review')))
+       (github.event_name == 'issues' || startsWith(github.event.comment.body, '/ai-review') ||
+        startsWith(github.event.comment.body, '/recheck')))
     runs-on: ubuntu-latest
     timeout-minutes: 2
     permissions:
@@ -60,14 +62,18 @@ jobs:
           EVENT: ${{ github.event_name }}
           USER_NAME: ${{ github.event.comment.user.login || github.actor }}
           COMMENT_ID: ${{ github.event.comment.id }}
+          COMMAND: ${{ startsWith(github.event.comment.body, '/ai-review') && 'ai' || startsWith(github.event.comment.body, '/recheck') && 'recheck' || '' }}
+          ISSUE_AUTHOR: ${{ github.event.issue.user.login }}
           DISPATCH_AI: ${{ inputs.ai }}
         run: |
           ai=false
-          if [ "$EVENT" = issue_comment ] || [ "$DISPATCH_AI" = true ]; then ai=true; fi
+          if [ "$COMMAND" = ai ] || [ "$DISPATCH_AI" = true ]; then ai=true; fi
           allowed=true
-          if [ "$ai" = true ]; then
+          if [ "$ai" = true ] || [ "$COMMAND" = recheck ]; then
             allowed=false
-            if [[ $USER_NAME =~ ^[A-Za-z0-9-]+$ ]]; then
+            # anyone may ask for another check of their own issue; the AI review is for maintainers
+            if [ "$COMMAND" = recheck ] && [ "$USER_NAME" = "$ISSUE_AUTHOR" ]; then allowed=true
+            elif [[ $USER_NAME =~ ^[A-Za-z0-9-]+$ ]]; then
               permission=$(gh api "repos/$GITHUB_REPOSITORY/collaborators/$USER_NAME/permission" --jq .permission 2>/dev/null || echo none)
               case "$permission" in admin|maintain) allowed=true ;; esac
             fi
@@ -75,7 +81,7 @@ jobs:
               reaction=$([ "$allowed" = true ] && echo eyes || echo -1)
               gh api -X POST "repos/$GITHUB_REPOSITORY/issues/comments/$COMMENT_ID/reactions" -f content="$reaction" > /dev/null || true
             fi
-            [ "$allowed" = true ] || echo "::notice::$USER_NAME may not request an AI review (needs maintain or admin permission)"
+            [ "$allowed" = true ] || echo "::notice::$USER_NAME may not run $COMMAND here (the AI review needs maintain or admin permission, a recheck the issue's author or a maintainer)"
           fi
           { echo "allowed=$allowed"; echo "ai=$ai"; echo "requester=$USER_NAME"; } >> "$GITHUB_OUTPUT"
 
@@ -164,6 +170,12 @@ jobs:
                 echo '```'
               fi
             } | perl -CSD -pe 's/@/@\x{200b}/g; s/</&lt;/g'
+            echo
+            echo '---'
+            echo '_If the release changes, edit the issue or comment `/recheck` (issue author or maintainer) to check again._'
+            if [ "$rc" -eq 0 ]; then
+              echo '_A maintainer (maintain or admin permission) can comment `/ai-review` to request an AI-assisted review of the source. It is advisory; only maintainers can request it._'
+            fi
           } > "$comment/checks.md"
           echo "$rc" > "$comment/ok"
 
@@ -290,7 +302,8 @@ jobs:
       NUMBER: ${{ needs.checks.outputs.number }}
       OK: ${{ needs.checks.outputs.ok }}
       AI_RESULT: ${{ needs.ai.result }}
-      ACTION: ${{ github.event.action }}
+      # a new check of a release that may have changed makes an earlier AI verdict stale
+      RECHECK: ${{ github.event.action == 'edited' || github.event_name == 'issue_comment' }}
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
@@ -327,5 +340,5 @@ jobs:
               needs-changes) label review:ai-changes ;;
               reject) label review:ai-reject ;;
             esac
-          elif [ "$ACTION" = edited ]; then ai_labels   # the release may have changed
+          elif [ "$RECHECK" = true ]; then ai_labels
           fi
