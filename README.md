@@ -15,8 +15,13 @@ marketplace trusts it.
    checks pass, an AI-assisted review runs on the source at the built commit (the [mod-review skill](.github/skills/mod-review/SKILL.md): malicious
    behaviour, anything that could brick the goggles). It is advisory; maintainers read the code
    and discuss findings in the issue.
-3. **Attest:** if the review passes, a maintainer attests that exact release. Changed code is a
-   new version and needs a new review.
+3. **Attest:** if the review passes, a maintainer (maintain or admin permission) comments `/attest`.
+   The `mod-attest` workflow checks the release again, requires it to be the one the checks comment
+   showed, and signs a vouch statement for each archive with `tg mod attest` through Sigstore, as the
+   workflow itself (the certificate names this repository's `mod-attest.yml` on `main`, which
+   tinkerglass lists in `trusted_maintainers`). `/attest dry-run` does everything but the signing.
+   The issue is labelled `review:attested` and closed as completed. Changed code is a new version
+   and needs a new review.
 
 ## In the marketplace
 

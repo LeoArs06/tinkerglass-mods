@@ -1,0 +1,178 @@
+# A maintainer comments `/attest` on a Mod Review issue: sign a vouch statement for the reviewed release
+# with `tg mod attest`, as this workflow, through Sigstore (README).
+#
+# The certificate names this workflow (job_workflow_ref), this repository and the ref; the statement's
+# subject is each archive's SHA-256. tinkerglass trusts it because `tinkerglass-org/tinkerglass-mods` is in
+# `trusted_maintainers` (contract/mod-proxy.json), only for runs on main: protect main. Add `dry-run`
+# (`/attest dry-run`) to do everything except the signing.
+#
+# Only archives the checks comment of the issue showed are attested: if the release changed since, the
+# maintainer must run `/recheck`, read it again and comment `/attest` again.
+name: Mod attest
+on:
+  issue_comment:
+    types: [created]
+permissions: {}
+concurrency:
+  group: mod-attest-${{ github.event.issue.number }}
+  cancel-in-progress: false
+env:
+  # tinkerglass revision that provides `tg mod review` and `tg mod attest`
+  TINKERGLASS_REF: a489145f2d0d52ec7cf0a34f03258451c4161027
+jobs:
+  attest:
+    if: >-
+      github.event.issue.type.name == 'Mod Review' && github.event.issue.pull_request == null &&
+      startsWith(github.event.comment.body, '/attest')
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      issues: write
+      id-token: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      NUMBER: ${{ github.event.issue.number }}
+      REQUESTER: ${{ github.event.comment.user.login }}
+      COMMENT_ID: ${{ github.event.comment.id }}
+      COMMENT: ${{ github.event.comment.body }}
+      RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+    steps:
+      - name: Check who asks
+        id: who
+        run: |
+          allowed=false; dry=false
+          first=$(printf '%s\n' "$COMMENT" | tr -d '\r' | sed -n 1p)
+          [[ $first =~ ^/attest([[:space:]]+dry-run)?[[:space:]]*$ ]] || { echo "::notice::not a plain /attest command"; exit 0; }
+          [ -z "${BASH_REMATCH[1]}" ] || dry=true
+          if [[ $REQUESTER =~ ^[A-Za-z0-9-]+$ ]]; then
+            permission=$(gh api "repos/$GITHUB_REPOSITORY/collaborators/$REQUESTER/permission" --jq .permission 2>/dev/null || echo none)
+            case "$permission" in admin|maintain) allowed=true ;; esac
+          fi
+          reaction=$([ "$allowed" = true ] && echo eyes || echo -1)
+          gh api -X POST "repos/$GITHUB_REPOSITORY/issues/comments/$COMMENT_ID/reactions" -f content="$reaction" > /dev/null || true
+          { echo "allowed=$allowed"; echo "dry=$dry"; } >> "$GITHUB_OUTPUT"
+
+      - name: Read the issue
+        id: issue
+        if: steps.who.outputs.allowed == 'true'
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/issues/$NUMBER" > "$RUNNER_TEMP/issue.json"
+          [ "$(jq -r .state "$RUNNER_TEMP/issue.json")" = open ] || { echo "::error::#$NUMBER is closed"; exit 1; }
+          body=$(jq -r '.body // ""' "$RUNNER_TEMP/issue.json" | tr -d '\r')
+          section() { printf '%s\n' "$body" | awk -v h="### $1" '$0 == h { on = 1; next } /^### / { on = 0 } on && NF { print; exit }'; }
+          url=$(section Release)
+          if [ -z "$url" ]; then
+            owner=$(section "Mod Owner"); repo=$(section "Mod Repo"); tag=$(section "Mod Version")
+            [ -z "$owner" ] || [ -z "$repo" ] || [ -z "$tag" ] || url="https://github.com/$owner/$repo/releases/tag/$tag"
+          fi
+          [[ $url =~ ^https://github\.com/[A-Za-z0-9._-]+/[A-Za-z0-9._-]+/releases/tag/[A-Za-z0-9._+-]+/?$ ]] ||
+            { echo "::error::no release link in the issue"; exit 1; }
+          echo "url=$url" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        if: steps.who.outputs.allowed == 'true'
+        with:
+          repository: tinkerglass-org/tinkerglass
+          ref: ${{ env.TINKERGLASS_REF }}
+          path: platform
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
+        if: steps.who.outputs.allowed == 'true'
+        with:
+          version: 12.23.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        if: steps.who.outputs.allowed == 'true'
+        with:
+          node-version: 24
+          cache: pnpm
+          cache-dependency-path: platform/pnpm-lock.yaml
+      - run: pnpm install --frozen-lockfile
+        if: steps.who.outputs.allowed == 'true'
+        working-directory: platform
+
+      - name: Check the release again, and that it is what the checks comment showed
+        id: review
+        if: steps.who.outputs.allowed == 'true'
+        working-directory: platform
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          URL: ${{ steps.issue.outputs.url }}
+        run: |
+          ./tg mod review "$URL" --json > "$RUNNER_TEMP/checks.json" || { echo "::error::the checks fail now; see the checks comment after /recheck"; exit 1; }
+          jq -e '.ok and (.archives | length > 0) and all(.archives[]; .mod != null)' "$RUNNER_TEMP/checks.json" > /dev/null ||
+            { echo "::error::no valid archive"; exit 1; }
+          shown=$(gh api --paginate "repos/$GITHUB_REPOSITORY/issues/$NUMBER/comments" \
+            --jq '.[] | select(.user.login == "github-actions[bot]" and (.body | startswith("<!-- mod-review:checks -->"))) | .body' |
+            grep -oE '`[0-9a-f]{64}`' | tr -d '`' | sort -u)
+          for sha in $(jq -r '.archives[].sha256' "$RUNNER_TEMP/checks.json"); do
+            grep -qx "$sha" <<<"$shown" || { echo "::error::sha256:$sha is not in the checks comment: comment /recheck, read the result, then /attest again"; exit 1; }
+          done
+          echo "source=$(jq -r .source "$RUNNER_TEMP/checks.json")" >> "$GITHUB_OUTPUT"
+          echo "tag=$(jq -r .tag "$RUNNER_TEMP/checks.json")" >> "$GITHUB_OUTPUT"
+
+      - name: Attest
+        id: attest
+        if: steps.who.outputs.allowed == 'true'
+        working-directory: platform
+        env:
+          DRY: ${{ steps.who.outputs.dry }}
+          SOURCE: ${{ steps.review.outputs.source }}
+          TAG: ${{ steps.review.outputs.tag }}
+        run: |
+          : > "$RUNNER_TEMP/rows"
+          while IFS=$'\t' read -r mod version sha; do
+            [[ $mod =~ ^[a-z][a-z0-9_]{1,31}$ && $sha =~ ^[0-9a-f]{64}$ ]] || { echo "::error::unexpected archive data"; exit 1; }
+            if [ "$DRY" = true ]; then
+              echo "dry run: would attest $mod $version sha256:$sha of $SOURCE@$TAG"
+              echo "| $mod | $version | \`$sha\` | dry run |" >> "$RUNNER_TEMP/rows"
+              continue
+            fi
+            # one short-lived token per signature; Fulcio binds the certificate to this workflow run
+            token=$(curl -sS --fail -H "Authorization: Bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+              "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=sigstore" | jq -r .value)
+            echo "::add-mask::$token"
+            result=$(SIGSTORE_ID_TOKEN="$token" ./tg mod attest "$SOURCE" --id="$mod" --tag="$TAG" --sha256="$sha" --json)
+            index=$(jq -r '.bundle.verificationMaterial.tlogEntries[0].logIndex' <<<"$result")
+            identity=$(jq -r .identity <<<"$result")
+            echo "attested $mod $version sha256:$sha, Rekor log index $index, signed as $identity"
+            echo "| $mod | $version | \`$sha\` | [$index](https://search.sigstore.dev/?logIndex=$index) |" >> "$RUNNER_TEMP/rows"
+          done < <(jq -r '.archives[] | [.mod, .version, .sha256] | @tsv' "$RUNNER_TEMP/checks.json")
+
+      - name: Report
+        if: always() && steps.who.outputs.allowed == 'true'
+        env:
+          OUTCOME: ${{ steps.attest.outcome }}
+          DRY: ${{ steps.who.outputs.dry }}
+          SOURCE: ${{ steps.review.outputs.source }}
+          TAG: ${{ steps.review.outputs.tag }}
+        run: |
+          body="$RUNNER_TEMP/attest.md"
+          {
+            echo '<!-- mod-review:attest -->'
+            echo '## Attestation'
+            echo
+            if [ "$OUTCOME" = success ]; then
+              if [ "$DRY" = true ]; then echo "**Dry run** by @$REQUESTER: nothing was signed."
+              else echo "**Attested** by @$REQUESTER for $SOURCE@$TAG. The mod is now trusted by maintainers."; fi
+              echo
+              echo '| Mod | Version | SHA-256 | Rekor |'
+              echo '|---|---|---|---|'
+              cat "$RUNNER_TEMP/rows"
+              if [ "$DRY" != true ]; then
+                echo
+                echo "Signed by this repository's \`mod-attest.yml\` on \`main\` ([run]($RUN_URL)); the proxy has the bundle."
+              fi
+            else
+              echo "**Not attested.** See the [workflow run]($RUN_URL)."
+            fi
+          } > "$body"
+          api="repos/$GITHUB_REPOSITORY/issues/$NUMBER"
+          id=$(gh api --paginate "$api/comments" --jq '.[] | select(.user.login == "github-actions[bot]" and (.body | startswith("<!-- mod-review:attest -->"))) | .id' | sed -n 1p)
+          if [ -n "$id" ]; then gh api -X PATCH "repos/$GITHUB_REPOSITORY/issues/comments/$id" -F body=@"$body" > /dev/null
+          else gh api -X POST "$api/comments" -F body=@"$body" > /dev/null; fi
+          if [ "$OUTCOME" = success ] && [ "$DRY" != true ]; then
+            gh api -X POST "$api/labels" -f 'labels[]=review:attested' > /dev/null
+            # approved = closed as completed: the checks of a later version look for it
+            gh api -X PATCH "$api" -f state=closed -f state_reason=completed > /dev/null
+          fi
