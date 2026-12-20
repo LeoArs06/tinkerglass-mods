@@ -100,7 +100,7 @@ jobs:
           mkdir -p "$dir" "$comment"
           rc=1
           if [ -z "$URL" ]; then
-            echo "No release link found. The issue needs a link like https://github.com/<owner>/<repo>/releases/tag/<tag>." > "$dir/error.txt"
+            echo "No release link found. The issue needs a link like https://github.com/OWNER/REPO/releases/tag/TAG." > "$dir/error.txt"
           else
             set +e
             ./tg mod review "$URL" --json --markdown="$dir/checks.md" --extract="$dir/release" > "$dir/checks.json" 2> "$dir/error.txt"
