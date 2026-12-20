@@ -10,8 +10,8 @@ marketplace trusts it.
    `tinkerglass-mod` topic, a stable release exists with `tinkerglass-mod[-variant].zip` archives
    of at most 32 MiB that are valid mod releases, and each has a build provenance attestation
    from the mod's own repository at that tag. The result is commented on the issue.
-   If the checks pass, a maintainer adds the `review:ai` label to run an AI-assisted review of the
-   source at the built commit (the [mod-review skill](.github/skills/mod-review/SKILL.md): malicious
+   Only when a maintainer (maintain or admin permission) comments `/ai-review` on the issue, and the
+   checks pass, an AI-assisted review runs on the source at the built commit (the [mod-review skill](.github/skills/mod-review/SKILL.md): malicious
    behaviour, anything that could brick the goggles). It is advisory; maintainers read the code
    and discuss findings in the issue.
 3. **Attest:** if the review passes, a maintainer attests that exact release. Changed code is a
