@@ -6,7 +6,14 @@ marketplace trusts it.
 
 1. **Submit:** open a [Mod review](../../issues/new?template=mod-review.yml) issue with the link to the
    release to review.
-2. **Review:** maintainers read the source of that version and discuss findings in the issue.
+2. **Review:** a workflow first checks the release with `tg mod review`: the repository has the
+   `tinkerglass-mod` topic, a stable release exists with `tinkerglass-mod[-variant].zip` archives
+   of at most 32 MiB that are valid mod releases, and each has a build provenance attestation
+   from the mod's own repository at that tag. The result is commented on the issue.
+   If the checks pass, a maintainer adds the `review:ai` label to run an AI-assisted review of the
+   source at the built commit (the [mod-review skill](.github/skills/mod-review/SKILL.md): malicious
+   behaviour, anything that could brick the goggles). It is advisory; maintainers read the code
+   and discuss findings in the issue.
 3. **Attest:** if the review passes, a maintainer attests that exact release. Changed code is a
    new version and needs a new review.
 
