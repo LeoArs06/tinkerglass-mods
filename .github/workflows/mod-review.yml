@@ -92,6 +92,7 @@ jobs:
     timeout-minutes: 15
     permissions:
       contents: read
+      issues: read
     outputs:
       number: ${{ steps.issue.outputs.number }}
       ok: ${{ steps.review.outputs.ok }}
@@ -141,6 +142,8 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ github.token }}
           URL: ${{ steps.issue.outputs.url }}
+          NUMBER: ${{ steps.issue.outputs.number }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           dir="$RUNNER_TEMP/review"; comment="$RUNNER_TEMP/comment"
           mkdir -p "$dir" "$comment"
@@ -154,6 +157,41 @@ jobs:
             set -e
           fi
           echo "ok=$([ "$rc" -eq 0 ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
+
+          # Earlier versions of the same mod (Mod Owner and Mod Repo fields) in this repository's issues:
+          # approved = closed as completed. Shown as one more row of the table.
+          if [ -s "$dir/checks.md" ] && [ -s "$dir/checks.json" ]; then
+            source=$(jq -r '.source' "$dir/checks.json"); tag=$(jq -r '.tag' "$dir/checks.json")
+            owner=$(cut -d/ -f4 <<<"$source"); repo=$(cut -d/ -f5 <<<"$source")
+            approved=(); seen=(); failed=false
+            hits=$(gh api -X GET search/issues -f per_page=100 \
+              -f q="repo:$GITHUB_REPOSITORY is:issue field.\"mod owner\":\"$owner\" field.\"mod repo\":\"$repo\"" \
+              --jq '.items[] | [.number, .state, (.state_reason // "")] | @tsv') || failed=true
+            while IFS=$'\t' read -r number state reason; do
+              [ -n "${number:-}" ] && [ "$number" != "$NUMBER" ] || continue
+              fields=$(gh api "repos/$GITHUB_REPOSITORY/issues/$number/issue-field-values" \
+                --jq '[.[] | {(.issue_field_name): .value}] | add // {}') || { failed=true; continue; }
+              [ "$(jq -r '(."Mod Owner" // "") | ascii_downcase' <<<"$fields")" = "$owner" ] &&
+                [ "$(jq -r '(."Mod Repo" // "") | ascii_downcase' <<<"$fields")" = "$repo" ] || continue
+              other=$(jq -r '."Mod Version" // ""' <<<"$fields")
+              [[ $other =~ ^[A-Za-z0-9._+-]+$ ]] && [ "$other" != "$tag" ] || continue
+              [ "$(printf '%s\n%s\n' "$other" "$tag" | sort -V | head -n1)" = "$other" ] || continue
+              if [ "$state" = closed ] && [ "$reason" = completed ]; then approved+=("$other in #$number")
+              else seen+=("$other in #$number"); fi
+            done <<<"${hits:-}"
+            if [ ${#approved[@]} -gt 0 ]; then
+              row="| ✅ | Earlier versions | $owner/$repo: $(IFS=,; echo "${approved[*]}" | sed 's/,/, /g') approved |"
+            elif [ "$failed" = true ]; then
+              row="| ⚠️ | Earlier versions | could not look up earlier reviews of $owner/$repo |"
+            else
+              note=""
+              [ ${#seen[@]} -eq 0 ] || note=" (reviewed, not approved: $(IFS=,; echo "${seen[*]}" | sed 's/,/, /g'))"
+              row="| ⚠️ | Earlier versions | no earlier version of $owner/$repo has been approved$note |"
+            fi
+            # after the last row of the first table
+            ROW="$row" awk 'BEGIN { row = ENVIRON["ROW"] } /^\|/ { t = 1 } t && !/^\|/ && !done { print row; done = 1 } { print }' \
+              "$dir/checks.md" > "$dir/checks.rows" && mv "$dir/checks.rows" "$dir/checks.md"
+          fi
           {
             echo '<!-- mod-review:checks -->'
             echo '## Mod review checks'
