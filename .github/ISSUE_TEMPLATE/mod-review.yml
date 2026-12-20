@@ -26,8 +26,16 @@ body:
     id: version
     attributes:
       label: Mod Version
-      description: The version (tag or commit) to review.
+      description: The version to review, as tagged in the release.
       placeholder: "1.0.0"
+    validations:
+      required: true
+  - type: input
+    id: release
+    attributes:
+      label: Release
+      description: Full link to the GitHub release to review. Changed code needs a new review.
+      placeholder: https://github.com/your-username/tinkerglass-mod-example/releases/tag/v1.0.0
     validations:
       required: true
   - type: textarea
