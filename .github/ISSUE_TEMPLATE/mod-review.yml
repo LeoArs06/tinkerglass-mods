@@ -1,0 +1,59 @@
+name: Mod review
+description: Ask the maintainers to review a mod before it is listed
+type: Mod Review
+projects: ["tinkerglass-org/2"]
+body:
+  - type: markdown
+    attributes:
+      value: Mods run on the goggles and the goggles have no recovery mode. Maintainers review a mod's source before it is listed. Owner, repo and version are copied into the issue fields automatically.
+  - type: input
+    id: owner
+    attributes:
+      label: Mod Owner
+      description: The GitHub owner of the mod repository.
+      placeholder: your-username
+    validations:
+      required: true
+  - type: input
+    id: repo
+    attributes:
+      label: Mod Repo
+      description: The repository name of the mod.
+      placeholder: tinkerglass-mod-example
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Mod Version
+      description: The version (tag or commit) to review.
+      placeholder: "1.0.0"
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What the mod does
+    validations:
+      required: true
+  - type: dropdown
+    id: goggles
+    attributes:
+      label: Tested on
+      multiple: true
+      options:
+        - Goggles 3
+        - Goggles N3
+        - Not tested on a device
+    validations:
+      required: true
+  - type: input
+    id: firmware
+    attributes:
+      label: Goggles firmware tested
+      placeholder: "01.00.1600"
+  - type: textarea
+    id: notes
+    attributes:
+      label: Anything reviewers should look at
+      description: Hooked or interposed functions, files written, hardware touched, risks.
