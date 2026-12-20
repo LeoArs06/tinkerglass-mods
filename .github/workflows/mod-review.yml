@@ -164,9 +164,9 @@ jobs:
             source=$(jq -r '.source' "$dir/checks.json"); tag=$(jq -r '.tag' "$dir/checks.json")
             owner=$(cut -d/ -f4 <<<"$source"); repo=$(cut -d/ -f5 <<<"$source")
             approved=(); seen=(); failed=false
-            hits=$(gh api -X GET search/issues -f per_page=100 \
-              -f q="repo:$GITHUB_REPOSITORY is:issue field.\"mod owner\":\"$owner\" field.\"mod repo\":\"$repo\"" \
-              --jq '.items[] | [.number, .state, (.state_reason // "")] | @tsv') || failed=true
+            # the issue search by field value lags behind and misses issues, so read the fields of every review issue
+            hits=$(gh api --paginate "repos/$GITHUB_REPOSITORY/issues?state=all&type=Mod%20Review&per_page=100" \
+              --jq '.[] | select(.pull_request == null) | [.number, .state, (.state_reason // "")] | @tsv') || failed=true
             while IFS=$'\t' read -r number state reason; do
               [ -n "${number:-}" ] && [ "$number" != "$NUMBER" ] || continue
               fields=$(gh api "repos/$GITHUB_REPOSITORY/issues/$number/issue-field-values" \
