@@ -23,6 +23,56 @@ marketplace trusts it.
    The issue is labelled `review:attested` and closed as completed. Changed code is a new version
    and needs a new review.
 
+## Slash commands
+
+Comment them on a Mod Review issue; the command must start the comment. The workflow reacts with 👀
+when it accepts a command and 👎 when the commenter may not use it.
+
+| Command | Who | What |
+|---|---|---|
+| `/recheck` | the issue's author, or a maintainer | run the pre-checks again, for example after the release changed |
+| `/ai-review` | maintainers | run the AI-assisted review; needs passing checks |
+| `/attest` | maintainers | sign a vouch statement for each archive; closes the issue as completed |
+| `/attest dry-run` | maintainers | everything `/attest` does except signing and closing |
+
+Maintainers are people with maintain or admin permission on this repository, which includes the
+organization's owners.
+
+## Workflows
+
+| Workflow | Runs on | What |
+|---|---|---|
+| [mod-review-fields.yml](.github/workflows/mod-review-fields.yml) | issue opened or edited | sets the Mod Owner, Mod Repo and Mod Version issue fields from the release link |
+| [mod-review.yml](.github/workflows/mod-review.yml) | issue opened or edited; `/recheck`, `/ai-review`; manual | pre-checks with `tg mod review`, the AI review, the comments and `review:*` labels |
+| [mod-attest.yml](.github/workflows/mod-attest.yml) | `/attest` | signs the vouch statements and records the result |
+
+**mod-review.yml** has three jobs. `authorize` decides whether the commenter may run the command.
+`checks` runs `tg mod review` and posts the checks comment: topic, release, archives, size,
+contents, build provenance, and whether earlier versions of the mod were approved (an earlier
+review issue for the same owner and repository, closed as completed). `ai` runs only on
+`/ai-review` and with passing checks: the Copilot CLI with the
+[mod-review skill](.github/skills/mod-review/SKILL.md), read-only and without a write token, on the
+source at the commit the provenance names. `report` validates and escapes the result, then updates
+one checks comment and one AI comment and sets the labels. Run it by hand with
+`gh workflow run mod-review.yml -f issue=<number> -f ai=false`.
+
+**mod-attest.yml** checks the release again and signs only archives whose SHA-256 the latest checks
+comment showed, so a release that changed after a maintainer read the checks is never attested
+unseen. It signs as the workflow through Sigstore (`id-token: write`); the certificate names this
+repository, `mod-attest.yml` and `main`. tinkerglass trusts those bundles because this repository
+is in `trusted_maintainers`, so keep `main` protected. The result is the attestation comment with the
+Rekor log index, the `review:attested` label, and the closed issue.
+
+| Label | Set by | Meaning |
+|---|---|---|
+| `review:checks-passed`, `review:checks-failed` | mod-review | result of the pre-checks |
+| `review:ai-approve`, `review:ai-changes`, `review:ai-reject` | mod-review | verdict of the AI review; removed when the checks run again |
+| `review:attested` | mod-attest | a maintainer attested the release |
+
+Setup: the secret `COPILOT_GITHUB_TOKEN` (a fine-grained personal access token with the "Copilot
+Requests" permission) for the AI review, and the `review:*` labels (from the organization's
+`labels.yml`). Both workflows pin the tinkerglass revision they use in `TINKERGLASS_REF`.
+
 ## In the marketplace
 
 - **Attested** mods are shown by default.
