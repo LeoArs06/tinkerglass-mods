@@ -4,6 +4,9 @@ Mod review for [tinkerglass](https://github.com/tinkerglass-org/tinkerglass). Mo
 goggles, which have no recovery mode, so a maintainer reviews a mod's source before the
 marketplace trusts it.
 
+Writing a mod? Start from the [mod template](https://github.com/tinkerglass-org/tinkerglass-mod-template),
+tag a release, then submit it here.
+
 1. **Submit:** open a [Mod review](../../issues/new?template=mod-review.yml) issue with the link to the
    release to review.
 2. **Review:** a workflow first checks the release with `tg mod review`: the repository has the
