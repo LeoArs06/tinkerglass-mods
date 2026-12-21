@@ -70,7 +70,8 @@ Rekor log index, the `review:attested` label, and the closed issue.
 | `review:attested` | mod-attest | a maintainer attested the release |
 
 Setup: the secret `COPILOT_GITHUB_TOKEN` (a fine-grained personal access token with the "Copilot
-Requests" permission) for the AI review, and the `review:*` labels (from the organization's
+Requests" permission) for the AI review, the secret `TG_PROXY_ADMIN_KEY` (Ed25519 private key PEM whose
+public half is the mod proxy's `adminPublicKey`) to upload attestations to the proxy, and the `review:*` labels (from the organization's
 `labels.yml`). Both workflows pin the tinkerglass revision they use in `TINKERGLASS_REF`.
 
 ## In the marketplace
