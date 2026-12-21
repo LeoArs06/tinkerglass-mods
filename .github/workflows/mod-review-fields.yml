@@ -21,7 +21,7 @@ jobs:
           url=$(printf '%s\n' "$BODY" | tr -d '\r' | awk '
             $0 == "### Release" { on = 1; next }
             /^### / { on = 0 }
-            on && NF { print; exit }')
+            on && NF { gsub(/^[ \t]+|[ \t]+$/, ""); print; exit }')
           url=${url%/}
           re='^https://github\.com/([A-Za-z0-9._-]+)/([A-Za-z0-9._-]+)/releases/tag/([^?#]+)$'
           if [[ ! $url =~ $re ]]; then

@@ -109,7 +109,7 @@ jobs:
           [ "$(jq -r '.type.name // ""' "$RUNNER_TEMP/issue.json")" = "Mod Review" ] ||
             { echo "::error::#$NUMBER is not a Mod Review issue"; exit 1; }
           body=$(jq -r '.body // ""' "$RUNNER_TEMP/issue.json" | tr -d '\r')
-          section() { printf '%s\n' "$body" | awk -v h="### $1" '$0 == h { on = 1; next } /^### / { on = 0 } on && NF { print; exit }'; }
+          section() { printf '%s\n' "$body" | awk -v h="### $1" '$0 == h { on = 1; next } /^### / { on = 0 } on && NF { gsub(/^[ \t]+|[ \t]+$/, ""); print; exit }'; }
           url=$(section Release)
           # issues opened with the earlier form name owner, repository and tag instead
           if [ -z "$url" ]; then

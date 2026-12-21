@@ -60,7 +60,7 @@ jobs:
           gh api "repos/$GITHUB_REPOSITORY/issues/$NUMBER" > "$RUNNER_TEMP/issue.json"
           [ "$(jq -r .state "$RUNNER_TEMP/issue.json")" = open ] || { echo "::error::#$NUMBER is closed"; exit 1; }
           body=$(jq -r '.body // ""' "$RUNNER_TEMP/issue.json" | tr -d '\r')
-          section() { printf '%s\n' "$body" | awk -v h="### $1" '$0 == h { on = 1; next } /^### / { on = 0 } on && NF { print; exit }'; }
+          section() { printf '%s\n' "$body" | awk -v h="### $1" '$0 == h { on = 1; next } /^### / { on = 0 } on && NF { gsub(/^[ \t]+|[ \t]+$/, ""); print; exit }'; }
           url=$(section Release)
           if [ -z "$url" ]; then
             owner=$(section "Mod Owner"); repo=$(section "Mod Repo"); tag=$(section "Mod Version")
