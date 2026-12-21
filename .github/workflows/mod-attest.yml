@@ -119,8 +119,15 @@ jobs:
           DRY: ${{ steps.who.outputs.dry }}
           SOURCE: ${{ steps.review.outputs.source }}
           TAG: ${{ steps.review.outputs.tag }}
+          TG_PROXY_ADMIN_KEY: ${{ secrets.TG_PROXY_ADMIN_KEY }}
         run: |
           : > "$RUNNER_TEMP/rows"
+          key="$RUNNER_TEMP/proxy-admin.pem"
+          if [ "$DRY" != true ]; then
+            [ -n "$TG_PROXY_ADMIN_KEY" ] || { echo "::error::secret TG_PROXY_ADMIN_KEY is not set: attestations could not be uploaded to the mod proxy"; exit 1; }
+            (umask 077; printf '%s\n' "$TG_PROXY_ADMIN_KEY" > "$key")
+            trap 'rm -f "$key"' EXIT
+          fi
           while IFS=$'\t' read -r mod version sha; do
             [[ $mod =~ ^[a-z][a-z0-9_]{1,31}$ && $sha =~ ^[0-9a-f]{64}$ ]] || { echo "::error::unexpected archive data"; exit 1; }
             if [ "$DRY" = true ]; then
@@ -132,10 +139,11 @@ jobs:
             token=$(curl -sS --fail -H "Authorization: Bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
               "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=sigstore" | jq -r .value)
             echo "::add-mask::$token"
-            result=$(SIGSTORE_ID_TOKEN="$token" ./tg mod attest "$SOURCE" --id="$mod" --tag="$TAG" --sha256="$sha" --json)
+            result=$(SIGSTORE_ID_TOKEN="$token" ./tg mod attest "$SOURCE" --id="$mod" --tag="$TAG" --sha256="$sha" --key="$key" --json)
+            [ "$(jq -r .uploaded <<<"$result")" = true ] || { echo "::error::$mod $version was signed but not uploaded to the mod proxy"; exit 1; }
             index=$(jq -r '.bundle.verificationMaterial.tlogEntries[0].logIndex' <<<"$result")
             identity=$(jq -r .identity <<<"$result")
-            echo "attested $mod $version sha256:$sha, Rekor log index $index, signed as $identity"
+            echo "attested $mod $version sha256:$sha, uploaded to the mod proxy, Rekor log index $index, signed as $identity"
             echo "| $mod | $version | \`$sha\` | [$index](https://search.sigstore.dev/?logIndex=$index) |" >> "$RUNNER_TEMP/rows"
           done < <(jq -r '.archives[] | [.mod, .version, .sha256] | @tsv' "$RUNNER_TEMP/checks.json")
 
