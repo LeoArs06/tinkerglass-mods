@@ -37,7 +37,7 @@ concurrency:
   cancel-in-progress: ${{ github.event_name != 'issue_comment' }}
 env:
   # tinkerglass revision: provides `tg mod review` and is what the AI review reads for the rules
-  TINKERGLASS_REF: a489145f2d0d52ec7cf0a34f03258451c4161027
+  TINKERGLASS_REF: 63d0d18d4b74dd62e8d30a77ecb0de7f078c8d91
   COPILOT_VERSION: 1.0.129
 jobs:
   authorize:
@@ -152,7 +152,7 @@ jobs:
             echo "No release link found. The issue needs a link like https://github.com/OWNER/REPO/releases/tag/TAG." > "$dir/error.txt"
           else
             set +e
-            ./tg mod review "$URL" --json --markdown="$dir/checks.md" --extract="$dir/release" > "$dir/checks.json" 2> "$dir/error.txt"
+            node bin/tg.js mod review "$URL" --json --markdown="$dir/checks.md" --extract="$dir/release" > "$dir/checks.json" 2> "$dir/error.txt"
             rc=$?
             set -e
           fi
@@ -222,7 +222,7 @@ jobs:
         if: steps.review.outputs.ok == 'true'
         run: |
           dir="$RUNNER_TEMP/review"
-          repo=$(jq -r '.source' "$dir/checks.json"); commit=$(jq -r '.commit // ""' "$dir/checks.json")
+          repo=$(jq -r '.source' "$dir/checks.json"); commit=$(jq -r '[.archives[].commit // empty] | unique | if length == 1 then .[0] else "" end' "$dir/checks.json")
           echo "available=false" >> "$GITHUB_OUTPUT"
           [[ $repo =~ ^https://github\.com/[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$ ]] || exit 0
           [[ $commit =~ ^[0-9a-f]{40}$ ]] || { echo "::warning::the provenance names no commit"; exit 0; }
@@ -310,7 +310,7 @@ jobs:
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           out="$RUNNER_TEMP/ai-comment"; mkdir -p "$out"
-          commit=$(jq -r '.commit // ""' "$RUNNER_TEMP/review/checks.json")
+          commit=$(jq -r '[.archives[].commit // empty] | unique | if length == 1 then .[0] else "" end' "$RUNNER_TEMP/review/checks.json")
           [[ $commit =~ ^[0-9a-f]{40}$ ]] || commit=unknown
           if [ "$OUTCOME" = success ]; then
             node "$RUNNER_TEMP/agent/.github/skills/mod-review/scripts/report.mjs" render "$RUNNER_TEMP/agent/review.json" > "$out/ai.md"
