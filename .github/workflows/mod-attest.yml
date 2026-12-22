@@ -18,7 +18,7 @@ concurrency:
   cancel-in-progress: false
 env:
   # tinkerglass revision that provides `tg mod review` and `tg mod attest`
-  TINKERGLASS_REF: a489145f2d0d52ec7cf0a34f03258451c4161027
+  TINKERGLASS_REF: 63d0d18d4b74dd62e8d30a77ecb0de7f078c8d91
 jobs:
   attest:
     if: >-
@@ -99,7 +99,7 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
           URL: ${{ steps.issue.outputs.url }}
         run: |
-          ./tg mod review "$URL" --json > "$RUNNER_TEMP/checks.json" || { echo "::error::the checks fail now; see the checks comment after /recheck"; exit 1; }
+          node bin/tg.js mod review "$URL" --json > "$RUNNER_TEMP/checks.json" || { echo "::error::the checks fail now; see the checks comment after /recheck"; exit 1; }
           jq -e '.ok and (.archives | length > 0) and all(.archives[]; .mod != null)' "$RUNNER_TEMP/checks.json" > /dev/null ||
             { echo "::error::no valid archive"; exit 1; }
           shown=$(gh api --paginate "repos/$GITHUB_REPOSITORY/issues/$NUMBER/comments" \
@@ -139,7 +139,7 @@ jobs:
             token=$(curl -sS --fail -H "Authorization: Bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
               "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=sigstore" | jq -r .value)
             echo "::add-mask::$token"
-            result=$(SIGSTORE_ID_TOKEN="$token" ./tg mod attest "$SOURCE" --id="$mod" --tag="$TAG" --sha256="$sha" --key="$key" --json)
+            result=$(SIGSTORE_ID_TOKEN="$token" node bin/tg.js mod attest "$SOURCE" --id="$mod" --tag="$TAG" --sha256="$sha" --key="$key" --json)
             [ "$(jq -r .uploaded <<<"$result")" = true ] || { echo "::error::$mod $version was signed but not uploaded to the mod proxy"; exit 1; }
             index=$(jq -r '.bundle.verificationMaterial.tlogEntries[0].logIndex' <<<"$result")
             identity=$(jq -r .identity <<<"$result")
