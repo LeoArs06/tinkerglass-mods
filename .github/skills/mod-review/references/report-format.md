@@ -45,6 +45,6 @@ Write one JSON object to the path the prompt names, and nothing else. No Markdow
 - One finding per problem; merge repeats of the same pattern and list the other places in `explanation`.
 - Order findings by severity, then by file.
 - `quality` findings are for defects that affect users but not safety; keep them few.
-- At most 60 findings. The limits are enforced: a result that exceeds one is discarded.
+- At most 60 findings. Text over its limit is cut (an `evidence` quote then ends with "…", and the cut is logged); anything else that breaks a limit discards the result.
 - An empty `findings` list is fine for `approve`. State in `summary` which parts you read.
 - `approve` needs: no `blocker` or `major` finding, and nothing safety-relevant in `not_assessed`.
