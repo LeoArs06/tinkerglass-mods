@@ -312,6 +312,8 @@ jobs:
           out="$RUNNER_TEMP/ai-comment"; mkdir -p "$out"
           commit=$(jq -r '[.archives[].commit // empty] | unique | if length == 1 then .[0] else "" end' "$RUNNER_TEMP/review/checks.json")
           [[ $commit =~ ^[0-9a-f]{40}$ ]] || commit=unknown
+          # the model's raw result, to see why one was rejected
+          cp "$RUNNER_TEMP/agent/review.json" "$out/" 2>/dev/null || true
           if [ "$OUTCOME" = success ]; then
             node "$RUNNER_TEMP/agent/.github/skills/mod-review/scripts/report.mjs" render "$RUNNER_TEMP/agent/review.json" > "$out/ai.md"
             jq -r .verdict "$RUNNER_TEMP/agent/review.json" > "$out/verdict"
