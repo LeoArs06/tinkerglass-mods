@@ -11,16 +11,32 @@ const CATEGORIES = ["brick", "malicious", "honesty", "quality"];
 const CONFIDENCE = ["high", "medium", "low"];
 const MAX_FINDINGS = 60;
 
+const LIMITS = { summary: 600, list: 300, evidence: 300, explanation: 700 };
+
 const object = (value) => !!value && typeof value === "object" && !Array.isArray(value);
 const text = (value, max) => typeof value === "string" && value.length > 0 && value.length <= max;
+
+// Text that is only too long is cut to its limit rather than discarding the whole review: a long
+// note in not_assessed should not cost the findings. Types, enums and the verdict stay strict.
+const cut = (value, max) => (typeof value === "string" && value.length > max ? `${value.slice(0, max - 1)}\u2026` : value);
+export function shorten(review) {
+  if (!object(review)) return review;
+  review.summary = cut(review.summary, LIMITS.summary);
+  for (const key of ["declared", "not_assessed"])
+    if (Array.isArray(review[key])) review[key] = review[key].map((s) => cut(s, LIMITS.list));
+  if (Array.isArray(review.findings))
+    for (const f of review.findings)
+      if (object(f)) { f.evidence = cut(f.evidence, LIMITS.evidence); f.explanation = cut(f.explanation, LIMITS.explanation); }
+  return review;
+}
 
 export function validate(review) {
   const errors = [];
   if (!object(review)) return ["review.json must be an object"];
   if (!VERDICTS.includes(review.verdict)) errors.push(`verdict must be one of ${VERDICTS.join(", ")}`);
-  if (!text(review.summary, 600)) errors.push("summary must be 1-600 characters");
+  if (!text(review.summary, LIMITS.summary)) errors.push("summary must be 1-600 characters");
   for (const key of ["declared", "not_assessed"])
-    if (!Array.isArray(review[key]) || review[key].length > 60 || !review[key].every((s) => text(s, 300)))
+    if (!Array.isArray(review[key]) || review[key].length > 60 || !review[key].every((s) => text(s, LIMITS.list)))
       errors.push(`${key} must be a list of at most 60 strings of at most 300 characters`);
   if (!Array.isArray(review.findings) || review.findings.length > MAX_FINDINGS) errors.push(`findings must be a list of at most ${MAX_FINDINGS}`);
   else review.findings.forEach((f, i) => {
@@ -31,8 +47,8 @@ export function validate(review) {
     if (!CONFIDENCE.includes(f.confidence)) errors.push(`${at}.confidence must be one of ${CONFIDENCE.join(", ")}`);
     if (!text(f.file, 300)) errors.push(`${at}.file must be 1-300 characters`);
     if (f.line !== undefined && !(Number.isSafeInteger(f.line) && f.line > 0)) errors.push(`${at}.line must be a positive integer`);
-    if (!text(f.evidence, 300)) errors.push(`${at}.evidence must be 1-300 characters`);
-    if (!text(f.explanation, 700)) errors.push(`${at}.explanation must be 1-700 characters`);
+    if (!text(f.evidence, LIMITS.evidence)) errors.push(`${at}.evidence must be 1-300 characters`);
+    if (!text(f.explanation, LIMITS.explanation)) errors.push(`${at}.explanation must be 1-700 characters`);
   });
   if (errors.length === 0) {
     const blockers = review.findings.some((f) => f.severity === "blocker");
@@ -68,7 +84,7 @@ export function render(review) {
 if (import.meta.url === `file://${process.argv[1]}`) {
   const [command, file] = process.argv.slice(2);
   let review;
-  try { review = JSON.parse(readFileSync(file, "utf8")); }
+  try { review = shorten(JSON.parse(readFileSync(file, "utf8"))); }
   catch (error) { console.error(`cannot read ${file}: ${error.message}`); process.exit(2); }
   const errors = validate(review);
   if (errors.length) { console.error(errors.map((e) => `- ${e}`).join("\n")); process.exit(1); }
