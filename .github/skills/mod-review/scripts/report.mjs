@@ -38,7 +38,6 @@ export function validate(review) {
     const blockers = review.findings.some((f) => f.severity === "blocker");
     const majors = review.findings.some((f) => f.severity === "major");
     if (review.verdict === "approve" && (blockers || majors)) errors.push("verdict approve contradicts a blocker or major finding");
-    if (review.verdict === "approve" && review.not_assessed.length) errors.push("verdict approve contradicts not_assessed");
   }
   return errors;
 }

@@ -28,7 +28,7 @@ Write one JSON object to the path the prompt names, and nothing else. No Markdow
 |---|---|
 | `verdict` | `approve`, `needs-changes`, `reject` |
 | `summary` | string, at most 600 characters |
-| `declared` | what the mod says it does or contains (strings), taken from `mod.json`, README and menu |
+| `declared` | what the mod says it does or contains, taken from `mod.json`, README and menu: at most 60 strings of at most 300 characters |
 | `findings[].severity` | `blocker` (do not attest as is), `major` (fix before attesting), `minor`, `info` |
 | `findings[].category` | `brick`, `malicious`, `honesty`, `quality` |
 | `findings[].file` | path relative to the inputs, for example `source/src/main.c` or `release/tinkerglass-mod/files/...` |
@@ -36,7 +36,7 @@ Write one JSON object to the path the prompt names, and nothing else. No Markdow
 | `findings[].evidence` | the exact text from the file, at most 300 characters |
 | `findings[].explanation` | why it matters on these goggles, one to three sentences |
 | `findings[].confidence` | `high`, `medium`, `low` |
-| `not_assessed` | what you could not judge: binaries, blobs, minified code, files you could not read |
+| `not_assessed` | what you could not judge: binaries, blobs, minified code, files you could not read. At most 60 strings of at most 300 characters |
 
 ## Rules
 
@@ -45,5 +45,6 @@ Write one JSON object to the path the prompt names, and nothing else. No Markdow
 - One finding per problem; merge repeats of the same pattern and list the other places in `explanation`.
 - Order findings by severity, then by file.
 - `quality` findings are for defects that affect users but not safety; keep them few.
+- At most 60 findings. The limits are enforced: a result that exceeds one is discarded.
 - An empty `findings` list is fine for `approve`. State in `summary` which parts you read.
 - `approve` needs: no `blocker` or `major` finding, and nothing safety-relevant in `not_assessed`.
